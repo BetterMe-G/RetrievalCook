@@ -1,0 +1,2 @@
+# Only needed to inspect source Parquet and regenerate runtime JSON.
+pyarrow==26.0.1

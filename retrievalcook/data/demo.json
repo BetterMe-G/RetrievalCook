@@ -1,0 +1,170 @@
+[
+  {
+    "recipe_id": "demo-01",
+    "title": "Tomato scrambled eggs",
+    "ingredients": [
+      "egg",
+      "tomato",
+      "oil",
+      "salt"
+    ],
+    "minutes": 12,
+    "tags": [
+      "vegetarian"
+    ],
+    "steps": [
+      "Chop the tomatoes and beat the eggs.",
+      "Scramble the eggs in oil and set aside. Cook the tomatoes until soft.",
+      "Return the eggs to the pan and stir together. Season with salt."
+    ],
+    "description": "Handwritten sample recipe for interface testing; not Food.com data.",
+    "source_url": null
+  },
+  {
+    "recipe_id": "demo-02",
+    "title": "Tomato and tofu soup",
+    "ingredients": [
+      "tomato",
+      "tofu",
+      "water",
+      "salt"
+    ],
+    "minutes": 18,
+    "tags": [
+      "vegetarian"
+    ],
+    "steps": [
+      "Cut the tomatoes and tofu into pieces.",
+      "Bring the tomatoes and water to a boil, then add tofu.",
+      "Simmer until cooked through and season with salt."
+    ],
+    "description": "Handwritten sample recipe for interface testing; not Food.com data.",
+    "source_url": null
+  },
+  {
+    "recipe_id": "demo-03",
+    "title": "Chicken and broccoli rice",
+    "ingredients": [
+      "broccoli",
+      "chicken",
+      "rice",
+      "soy sauce",
+      "oil"
+    ],
+    "minutes": 30,
+    "tags": [],
+    "steps": [
+      "Cut the chicken, wash the broccoli, and cook the rice.",
+      "Stir-fry the chicken until cooked through, then add and cook the broccoli.",
+      "Season with soy sauce and serve with rice."
+    ],
+    "description": "Handwritten sample recipe for interface testing; not Food.com data.",
+    "source_url": null
+  },
+  {
+    "recipe_id": "demo-04",
+    "title": "Mushroom and egg noodles",
+    "ingredients": [
+      "mushroom",
+      "egg",
+      "noodle",
+      "water",
+      "salt"
+    ],
+    "minutes": 20,
+    "tags": [
+      "vegetarian"
+    ],
+    "steps": [
+      "Slice the mushrooms and cook the noodles.",
+      "Bring the mushrooms and water to a boil. Add the beaten egg and cook through.",
+      "Add the noodles and season with salt."
+    ],
+    "description": "Handwritten sample recipe for interface testing; not Food.com data.",
+    "source_url": null
+  },
+  {
+    "recipe_id": "demo-05",
+    "title": "Chili peanut chicken",
+    "ingredients": [
+      "chicken",
+      "peanut",
+      "chili",
+      "soy sauce",
+      "oil"
+    ],
+    "minutes": 25,
+    "tags": [],
+    "steps": [
+      "Dice the chicken and slice the chili.",
+      "Stir-fry the chicken until cooked through, then add the chili.",
+      "Add peanuts and soy sauce, then stir together."
+    ],
+    "description": "Handwritten sample recipe for interface testing; not Food.com data.",
+    "source_url": null
+  },
+  {
+    "recipe_id": "demo-06",
+    "title": "Garlic mushroom tofu",
+    "ingredients": [
+      "mushroom",
+      "tofu",
+      "garlic",
+      "oil",
+      "salt"
+    ],
+    "minutes": 22,
+    "tags": [
+      "vegetarian"
+    ],
+    "steps": [
+      "Cube the tofu and slice the mushrooms.",
+      "Pan-fry the tofu until golden, then add garlic and mushrooms.",
+      "Cook through and season with salt."
+    ],
+    "description": "Handwritten sample recipe for interface testing; not Food.com data.",
+    "source_url": null
+  },
+  {
+    "recipe_id": "demo-07",
+    "title": "Beef and potato stew",
+    "ingredients": [
+      "potato",
+      "beef",
+      "onion",
+      "water",
+      "salt"
+    ],
+    "minutes": 70,
+    "tags": [],
+    "steps": [
+      "Cut the beef, potatoes, and onion into pieces. Blanch the beef.",
+      "Simmer the beef in water until tender.",
+      "Add potatoes and onion. Cook until tender and season with salt."
+    ],
+    "description": "Handwritten sample recipe for interface testing; not Food.com data.",
+    "source_url": null
+  },
+  {
+    "recipe_id": "demo-08",
+    "title": "Spinach and tofu rice bowl",
+    "ingredients": [
+      "spinach",
+      "tofu",
+      "rice",
+      "oil",
+      "salt"
+    ],
+    "minutes": null,
+    "tags": [
+      "vegetarian"
+    ],
+    "steps": [
+      "Cook the rice. Wash and blanch the spinach.",
+      "Cube and pan-fry the tofu until cooked, then season with salt.",
+      "Arrange the rice, spinach, and tofu in a bowl."
+    ],
+    "description": "Handwritten sample recipe for interface testing; not Food.com data.",
+    "source_url": null
+  }
+]

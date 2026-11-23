@@ -1,0 +1,5 @@
+# Verified in this project on Python 3.12 / macOS arm64.
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.23.3
+huggingface-hub==0.16.4
