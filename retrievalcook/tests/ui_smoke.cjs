@@ -36,6 +36,7 @@ const nav=['home','kitchen','menu'].map(view=>{const e=new Element('a');e.datase
 const events={};const requests=[];
 const needs={available:['egg','tomato'],excluded:[],max_minutes:20,max_missing:2,vegetarian:false,pantry:['salt','water','oil'],query:'tomato egg'};
 let failNext=false;
+let recoveryNext=false;
 const storage=new Map();
 const localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)};
 const sample={recipe:{recipe_id:'156102',title:'Tomato eggs',rating_mean:4.7,rating_count:32,minutes:15,tags:[],ingredients:['egg','tomato'],steps:['Cook the eggs.'],source:'food_com',reviews:[{date:'2018-01-01',rating:4,review:'The texture was good and I added fresh herbs for dinner.'},{date:'2018-01-02',rating:3,review:'I found it a little salty and would use less seasoning next time.'}]},matched:['egg','tomato'],missing:[],explanation:'Uses your tomatoes and eggs, and takes just 15 minutes.'};
@@ -50,6 +51,7 @@ const context={
     if(path.startsWith('/api/recipes/')) return {ok:true,json:async()=>sample.recipe};
     requests.push(JSON.parse(options.body));
     if(failNext){failNext=false;throw Error('Connection lost');}
+    if(recoveryNext){recoveryNext=false;return {ok:true,json:async()=>({needs:{...needs,max_minutes:20,max_missing:1},results:[],planning:null,diagnostics:{eligible:0},message:'The cooking-time limit is the main bottleneck.',recovery:{reason:'structured_infeasible',summary:'The cooking-time limit is the main bottleneck.',conflicts:[],unknown_time_candidates:0,actions:[{kind:'within_budget',label:'Keep the shopping limit',recipe:{...sample.recipe,minutes:25},changes:{max_minutes:{from:20,to:25,delta:5}},shopping:[],matched:['egg','tomato'],verification:{verified:true,time_known:true,excluded:true,vegetarian:true}}]}})}};
     return {ok:true,json:async()=>({needs:{...needs,max_minutes:requests.length===1?20:null},results:[sample],diagnostics:{parser:'RuleParser'},message:'One recipe found.'})};
   }
 };
@@ -120,6 +122,12 @@ vm.runInContext(fs.readFileSync(root+'/web/app.js','utf8'),context);
  assert.equal(elements['kitchen-status'].textContent,'Connection lost');assert.equal(elements.submit.disabled,false);
  assert.ok(JSON.stringify(elements['chat-history'].children).includes('Connection lost'));
  assert.equal(JSON.parse(storage.get('retrievalcook.conversation.v1')).conversation.at(-1).status,'failed');
+ recoveryNext=true;elements.query.value='Strict request';await elements['recommend-form'].onsubmit({preventDefault(){}});await new Promise(r=>setTimeout(r,0));
+ assert.equal(elements['kitchen-recovery'].children.length,2);
+ assert.ok(JSON.stringify(elements['kitchen-recovery'].children).includes('Allow 25 minutes (+5)'));
+ const recoveryCard=elements['kitchen-recovery'].children[1];
+ recoveryCard.children.find(c=>c.className==='recovery-buttons').children[1].onclick();await new Promise(r=>setTimeout(r,0));
+ assert.equal(requests.at(-1).overrides.max_minutes,25);
  elements['reset-session'].onclick();assert.equal(elements.minutes.value,'30');assert.equal(elements['menu-nav'].hidden,true);
  assert.equal(JSON.parse(storage.get('retrievalcook.conversation.v1')).conversation.length,1);
  assert.equal(elements['kitchen-results'].children.length,0);

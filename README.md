@@ -11,6 +11,10 @@ A recipe recommender with ingredient search, an illustrated kitchen, and optiona
 5. **Optionally rerank with an LLM.** With `ENABLE_LLM_RERANK=1`, the model reorders the top 20 rule-ranked candidates using recipe evidence and the user's preferences. The server validates that the model returns exactly those candidate IDs. The final selection also penalizes ingredient overlap to offer varied options.
 6. **Explain the recommendations.** Generate a short reason for each selected recipe using the retrieved facts, including ingredients on hand and ingredients still needed. The card displays the original average rating, and recipe details can show up to two source reviews when the separate review file is available.
 
+When no result survives, the service does not silently loosen the request. It distinguishes a structured infeasibility from a retrieval miss, a contradictory available/excluded ingredient, missing time metadata, and a lack of relevant recipes. For a genuine structured infeasibility it returns verified action cards containing the exact new limit, complete shopping list, and source recipe. Time and shopping changes remain separate trade-offs rather than being combined into an arbitrary cost. The web interface only applies an action after the user selects it.
+
+When recipes are already feasible under a finite shopping allowance, `planning` groups complete shopping sets and lists the recipes each set supports without increasing that allowance.
+
 The example configuration uses rule ranking. Set `ENABLE_LLM_INTENT=1`, `ENABLE_LLM_RERANK=1`, or `ENABLE_LLM_EXPLAIN=1` in your local `.env` to enable the corresponding features independently.
 
 ## Start with the sample recipes

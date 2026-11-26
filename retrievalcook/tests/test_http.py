@@ -96,6 +96,20 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertIsNone(json.loads(body)['needs']['max_minutes'])
 
+    def test_no_result_returns_verified_recovery_without_mutating_conditions(self):
+        status, body = self.request('/api/recommend', {
+            'text':'chicken rice',
+            'overrides':{'available':['chicken','rice'], 'max_minutes':20, 'max_missing':1},
+            'mode':'bm25',
+        })
+        self.assertEqual(status, 200)
+        result = json.loads(body)
+        self.assertEqual(result['needs']['max_minutes'], 20)
+        self.assertEqual(result['recovery']['reason'], 'structured_infeasible')
+        action = result['recovery']['actions'][0]
+        self.assertTrue(action['verification']['verified'])
+        self.assertEqual(action['shopping'], ['broccoli'])
+
     def test_invalid_request(self):
         for data in [{'overrides':{'max_minutes':-1}}, {'count':True}, {'previous':{'available':'egg'}}, []]:
             self.assertEqual(self.request('/api/recommend',data)[0],400)

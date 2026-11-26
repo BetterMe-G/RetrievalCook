@@ -1,0 +1,231 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage{xeCJK}
+\setmainfont{Times New Roman}
+\setsansfont{Helvetica Neue}
+\setmonofont{Menlo}[Scale=0.82]
+\setCJKmainfont{Songti SC}
+\setCJKsansfont{Hiragino Sans GB}
+\setCJKmonofont{PingFang SC}
+\xeCJKsetup{CJKmath=true}
+\usepackage[margin=2.35cm]{geometry}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+\definecolor{Ink}{HTML}{202020}
+\definecolor{Accent}{HTML}{8B3A2B}
+\definecolor{Muted}{HTML}{626262}
+\definecolor{Line}{HTML}{B9B9B9}
+\definecolor{Light}{HTML}{F4F1EC}
+\definecolor{Blue}{HTML}{476777}
+\definecolor{Green}{HTML}{60785E}
+\definecolor{SoftBlue}{HTML}{E8F0F3}
+\definecolor{SoftGreen}{HTML}{EAF0E7}
+\definecolor{SoftRed}{HTML}{F5E8E4}
+
+\hypersetup{colorlinks=true,linkcolor=Accent,urlcolor=Blue,
+  pdftitle={没有匹配食谱时，系统应该如何调整条件},pdfauthor={RetrievalCook Project}}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.22em}
+\renewcommand{\arraystretch}{1.3}
+\renewcommand{\figurename}{图}
+\renewcommand{\tablename}{表}
+\renewcommand{\abstractname}{摘要}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{Muted}没有匹配食谱时，系统应该如何调整条件}
+\fancyhead[R]{\small\color{Muted}RetrievalCook}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{\z@}{-3ex \@plus -1ex \@minus -.2ex}{1.2ex \@plus .2ex}{\normalfont\Large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{\z@}{-2.4ex \@plus -1ex \@minus -.2ex}{.8ex \@plus .2ex}{\normalfont\large\bfseries}}
+\makeatother
+
+\tikzset{
+  box/.style={rectangle,rounded corners=2pt,draw=Line,thick,fill=white,minimum height=11mm,align=center,font=\small,inner xsep=7pt,inner ysep=5pt},
+  redbox/.style={box,draw=Accent,fill=SoftRed},
+  bluebox/.style={box,draw=Blue,fill=SoftBlue},
+  greenbox/.style={box,draw=Green,fill=SoftGreen},
+  decision/.style={diamond,aspect=2.15,draw=Line,thick,fill=Light,align=center,font=\small,inner sep=1.5pt},
+  arrow/.style={-{Latex[length=2mm]},thick,draw=Ink},
+  lightarrow/.style={-{Latex[length=2mm]},thick,draw=Muted}
+}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries 没有匹配食谱时，系统应该如何调整条件}\par
+  \vspace{3mm}
+  {\large RetrievalCook 方法报告}\par
+  \vspace{3mm}
+  {\small 2026 年 11 月}
+\end{center}
+
+\vspace{4mm}
+\begin{abstract}
+用户设置了食材、时间和采购限制后，系统有时找不到食谱。通常的提示只是“请调整条件”，但用户仍然不知道应该改哪一项，也不知道改多少才有用。本文给出一种直接的处理办法。系统先查清楚没有结果的原因。如果原条件确实太紧，系统再从现有食谱倒推需要增加多少时间、需要多买哪些食材。每个建议都对应一份真实存在的食谱，用户的原条件不会被系统自动修改。
+\end{abstract}
+
+\section{问题与约束定义}
+
+一次请求包含几类不同的信息。用户有哪些食材，决定了食谱还缺什么；时间上限和采购上限，决定了食谱能否完成；排除食材和饮食要求，则决定了哪些食谱不能使用。系统会对每份食谱逐项检查这些条件。全部满足时，食谱可以进入推荐结果；有条件不满足时，系统记录具体差距，供后续分析使用。
+
+设用户已有食材为 $A$，默认调味料为 $P$，一份食谱的全部食材为 $I(r)$。这份食谱还需要购买的食材是
+\[
+M_r=I(r)\setminus(A\cup P).
+\]
+例如，用户已有鸡肉和米饭，油和酱油被算作默认调味料。一份需要鸡肉、米饭、西兰花、油和酱油的食谱，最后只缺西兰花。因此这份食谱的采购数量是 1，而不是 3。
+
+系统不能看到空结果就立刻要求用户放宽条件。原因很简单：可能存在符合条件的食谱，只是搜索没有找到；也可能是用户同时把同一种食材写进“已有”和“不要”；还可能是食谱没有记录时间，系统无法判断它是否能在 20 分钟内完成。只有排除这些情况后，才能讨论应该怎样调整条件。
+
+\section{无结果原因诊断}
+
+系统先扫描食谱库并检查条件，再查看搜索阶段是否找到了这些食谱。整个过程见图~\ref{fig:diagnosis}。只有“库中没有任何食谱能满足原条件”这一种情况需要计算条件调整。
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=8mm and 14mm]
+  \node[box,minimum width=38mm] (all) {检查整个食谱库};
+  \node[decision,below=of all,minimum width=31mm] (has) {库中有食谱\\满足原条件？};
+  \node[bluebox,right=of has,text width=42mm] (retrieval) {有，但搜索结果为空\\这是搜索问题\\不应放宽条件};
+  \node[box,below=of has,minimum width=38mm] (conflict) {检查条件冲突和缺失数据};
+  \node[decision,below=of conflict,minimum width=31mm] (clean) {原因已经\\排除？};
+  \node[bluebox,left=of clean,text width=42mm] (explain) {指出冲突或数据缺失\\不承诺无法验证的时间};
+  \node[greenbox,right=of clean,text width=42mm] (relax) {确认原条件确实无解\\开始计算可行调整};
+  \draw[arrow] (all)--(has);
+  \draw[arrow] (has)--node[above,font=\scriptsize]{有}(retrieval);
+  \draw[arrow] (has)--node[left,font=\scriptsize]{没有}(conflict);
+  \draw[arrow] (conflict)--(clean);
+  \draw[arrow] (clean)--node[above,font=\scriptsize]{没有}(explain);
+  \draw[arrow] (clean)--node[above,font=\scriptsize]{是}(relax);
+\end{tikzpicture}
+\caption{系统先解释空结果，再决定是否调整条件}
+\label{fig:diagnosis}
+\end{figure}
+
+这种区分能避免一个常见错误。假设库中已经有一份 15 分钟、无需采购的合适食谱，只是关键词搜索没有召回它。此时增加时间或采购数量没有意义，正确做法是改进搜索。类似地，当用户说“我有花生”又说“不要花生”时，系统应该指出冲突，而不是猜测应该删除哪一项。
+
+\section{固定采购预算下的食材补全}
+
+如果用户允许购买 $B$ 种食材，系统应先在这个上限内寻找完整购物清单，而不是马上建议把 $B$ 调大。关键是“完整”二字。一份食谱同时缺鸡蛋和胡萝卜时，只买鸡蛋仍然做不了这道菜。
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=8mm and 10mm]
+  \node[box,text width=36mm] (r1) {食谱 1\\缺：鸡蛋、胡萝卜};
+  \node[box,below=of r1,text width=36mm] (r2) {食谱 2\\缺：鸡蛋、蘑菇};
+  \node[redbox,right=of r1,text width=35mm] (single) {只买鸡蛋\\两道菜仍然都不能做};
+  \node[greenbox,right=of r2,text width=35mm] (bundle) {买鸡蛋和胡萝卜\\完整解锁食谱 1};
+  \draw[arrow] (r1)--(single);
+  \draw[arrow] (r1)--(bundle);
+  \draw[lightarrow] (r2)--(single);
+  \node[right=12mm of $(single.east)!0.5!(bundle.east)$,box,text width=36mm] (result) {比较完整购物清单\\各自能支持哪些食谱};
+  \draw[arrow] (single)--(result);
+  \draw[arrow] (bundle)--(result);
+\end{tikzpicture}
+\caption{采购规划按完整缺料组合计算，而不是逐个推荐食材}
+\label{fig:bundle}
+\end{figure}
+
+用集合表示时，一份购物清单 $S$ 能支持的食谱是
+\[
+U(S)=\{r:M_r\subseteq S\},\qquad |S|\leq B.
+\]
+这句话的意思是：一份食谱缺少的所有食材都包含在购物清单里，而且购物清单没有超过用户给出的数量。系统比较不同的完整清单，并列出每份清单真正能够完成的食谱。
+
+\section{条件调整与方案筛选}
+
+确认原条件确实无解后，系统对每份相关食谱计算两个差值。食谱比时间上限多出的分钟数记为 $\Delta_t$，食谱缺料数量比采购上限多出的数量记为 $\Delta_b$：
+\[
+\Delta_t(r)=\max(0,t_r-T),
+\qquad
+\Delta_b(r)=\max(0,|M_r|-B).
+\]
+如果食谱没有记录时间，系统就不能计算 $\Delta_t$，也不会承诺增加多少分钟便能完成。排除食材和饮食要求不会参与放宽；违反这些条件的食谱直接不进入建议。
+
+候选较多时，有些建议显然没有必要。例如，一个方案需要多加 5 分钟并多买 2 种食材，另一个方案只需多加 3 分钟并多买 1 种食材，那么前一个方案在两方面都更差，可以删除。图~\ref{fig:pareto} 展示了这一关系。
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1.35cm,y=1.05cm]
+  \draw[-{Latex},thick] (0,0)--(6.8,0) node[right,font=\small]{多用几分钟};
+  \draw[-{Latex},thick] (0,0)--(0,4.4) node[above,font=\small]{多买几种食材};
+  \foreach \x in {1,...,6} \draw[Line] (\x,.07)--(\x,-.07) node[below,font=\scriptsize]{\x};
+  \foreach \y in {1,...,4} \draw[Line] (.07,\y)--(-.07,\y) node[left,font=\scriptsize]{\y};
+  \fill[Accent] (5,0) circle (3pt) node[above,font=\small,align=center]{采购不变};
+  \fill[Blue] (0,1) circle (3pt) node[right=2mm,font=\small]{时间不变};
+  \fill[Ink] (2,1) circle (3pt) node[above right,font=\small]{可以保留};
+  \fill[gray] (5,3) circle (2.7pt) node[above,font=\small,color=gray]{两方面都更差，删除};
+  \draw[dashed,gray] (2,1)--(5,1)--(5,3);
+\end{tikzpicture}
+\caption{只保留没有被其他方案同时改进的调整}
+\label{fig:pareto}
+\end{figure}
+
+这种筛选通常称为 Pareto 筛选。这里不需要依赖这个术语，判断规则就是：如果另一个方案既少加时间，又少买食材，那么当前方案没有保留价值。位于横轴和纵轴上的点分别表示采购不变和时间不变。中间的点表示两项条件都要改变，只有它能提供不同且相关的食谱时才值得展示。
+
+每个保留下来的方案还要重新检查一次。系统把新的时间上限和采购上限代回原来的检查过程，确认对应食谱确实能够通过，同时继续检查忌口和饮食要求。这样返回的是“改变这些条件后，这份现有食谱可以做”，而不是一条没有食谱依据的建议。
+
+\section{实例分析}
+
+图~\ref{fig:example} 使用当前程序和项目中的 \texttt{data/demo.json} 实际运行。输入是：已有 chicken 和 rice，最多 20 分钟，最多购买 1 种食材，搜索内容为 \texttt{chicken rice}。原条件下没有结果。
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=7mm and 9mm]
+  \node[bluebox,text width=38mm] (input) {\textbf{用户条件}\\chicken, rice\\20 分钟内\\最多买 1 种};
+  \node[redbox,right=of input,text width=37mm] (empty) {\textbf{原结果}\\没有食谱同时满足\\时间和采购限制};
+  \node[box,right=of empty,text width=43mm] (evidence) {\textbf{找到相关食谱}\\Chicken and broccoli rice\\用时 30 分钟\\只缺 broccoli};
+  \draw[arrow] (input)--(empty);
+  \draw[arrow] (empty)--(evidence);
+  \node[greenbox,below=11mm of empty,text width=55mm] (answer) {\textbf{可行调整}\\采购上限仍为 1 种\\时间从 20 分钟改为 30 分钟\\购买 broccoli};
+  \draw[arrow] (evidence.south) |- (answer.east);
+  \draw[lightarrow] (input.south) |- (answer.west);
+  \node[below=5mm of answer,font=\small,align=center,text=Muted] {调整量：时间 $+10$ 分钟，采购 $+0$ 种\\调整后重新检查，该食谱满足全部条件};
+\end{tikzpicture}
+\caption{项目示例语料上的实际程序输出}
+\label{fig:example}
+\end{figure}
+
+系统直接读取相关食谱的实际用时和完整缺料，因此知道 25 分钟仍然不够，也知道需要购买的是 broccoli。30 分钟是让这份食谱通过检查的最低时间上限。
+
+同一次运行还得到另一种非支配方案。图~\ref{fig:tradeoff-example} 对比了两个方案。它们分别减少采购变化和时间变化，因此都不会被另一个方案完全替代。
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=13mm]
+  \node[greenbox,text width=60mm] (a) {\textbf{方案 A：采购变化较小}\\Chicken and broccoli rice\\时间：20 $\rightarrow$ 30 分钟\\采购：仍为 1 种（broccoli）};
+  \node[bluebox,right=of a,text width=60mm] (b) {\textbf{方案 B：时间变化较小}\\Chili peanut chicken\\时间：20 $\rightarrow$ 25 分钟\\采购：1 $\rightarrow$ 2 种（chili, peanut）};
+  \node[below=7mm of $(a.south)!0.5!(b.south)$,font=\small,align=center,text=Muted] {A 多用 5 分钟，但少买 1 种食材；B 相反。\\系统保留两种方案，不把分钟和食材种数相加。};
+\end{tikzpicture}
+\caption{同一次运行得到的两种条件调整方案}
+\label{fig:tradeoff-example}
+\end{figure}
+
+\texttt{demo.json} 是项目使用的手写示例语料。这个例子用于说明程序的计算过程，不代表完整数据集上的整体效果，也不表示所有用户都会选择同一个方案。
+
+\section{系统实现与适用范围}
+
+正常推荐、空结果分析和条件调整共用同一套食材与约束检查。这样做是为了避免同一份食谱在正常搜索中被判为不合格，却在调整建议中被判为合格。接口也把三类内容分开保存：原条件下的推荐结果、原采购上限内的购物方案，以及原条件无解后的调整建议。调整建议不会覆盖用户当前设置，只有用户选择后才用于下一次搜索。
+
+当前方法只调整时间上限和采购数量。它不会把一种食材替换成另一种，也不会改写食谱步骤，因为这些做法还需要食材功能和烹饪结果方面的证据。如果全库都参与条件检查，系统可以确认全库中是否存在满足条件的食谱；如果相关性只在一部分搜索候选中计算，那么最后给出的调整也只能说明是这些候选中的较好选择。
+
+系统也不会判断“多 5 分钟”和“多买 1 种食材”哪一个成本更高。这个判断取决于用户当时的情况。没有用户偏好数据时，给两种变化设置固定换算比例并不可靠。因此系统只删除明显更差的方案，把少量不同方向的选择及其食谱依据交给用户。
+
+\section{结论}
+
+没有匹配食谱时，系统首先需要查明空结果来自哪里，而不是立即要求用户放宽条件。搜索没有召回、条件互相冲突和食谱数据缺失，都不应被当作“用户限制太多”。只有确认原条件确实找不到食谱后，才有必要计算调整。
+
+本文方法从现有食谱反推新的条件。它先尝试在原采购上限内找到完整购物清单；如果仍然无解，再计算每份相关食谱还差多少时间、还差多少采购数量，并删除在两方面都更差的方案。最后，每项建议都用调整后的条件重新检查。这样，系统能够明确说明要改哪项条件、改多少、购买什么以及对应哪份食谱，同时保留用户原来的忌口和饮食要求。
+
+\end{document}

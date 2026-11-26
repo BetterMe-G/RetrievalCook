@@ -12,6 +12,8 @@ let busy = false;
 let detailVersion = 0;
 let conversation = [];
 let activeTab = 'pantry';
+let currentRecovery = null;
+let currentPlanning = null;
 let restoring = true;
 const sessionKey = 'retrievalcook.conversation.v1';
 // Use DOM text nodes for all API-supplied content.
@@ -156,6 +158,66 @@ function render(results) {
   $('kitchen-empty').hidden = results.length > 0;
 }
 
+function changeDescription(action) {
+  const parts = [];
+  if (action.changes.max_minutes) parts.push(`Allow ${action.changes.max_minutes.to} minutes (+${action.changes.max_minutes.delta})`);
+  else parts.push('Keep the current time limit');
+  if (action.changes.max_missing) parts.push(`allow up to ${action.changes.max_missing.to} extra ingredients (+${action.changes.max_missing.delta})`);
+  else parts.push('keep the current shopping limit');
+  return parts.join(' · ');
+}
+function recoveryCard(action) {
+  const card = el('article', undefined, 'recovery-card');
+  card.append(el('p', action.label, 'section-caption'), el('h3', recipeTitle(action.recipe.title)),
+    el('p', changeDescription(action), 'recovery-change'),
+    el('p', action.shopping.length ? 'Buy: ' + action.shopping.map(name).join(', ') : 'No additional shopping.', 'missing'));
+  const evidence = el('p', `${action.recipe.minutes} minutes · Verified against exclusions and dietary requirements.`, 'muted');
+  const buttons = el('div', undefined, 'recovery-buttons');
+  const view = el('button', 'See recipe', 'text-link'); view.type = 'button';
+  view.onclick = () => detail({recipe:action.recipe, missing:action.shopping, matched:action.matched, explanation:''});
+  const apply = el('button', 'Use this adjustment', 'primary'); apply.type = 'button';
+  apply.onclick = () => applyRecovery(action);
+  buttons.append(view, apply); card.append(evidence, buttons);
+  return card;
+}
+function renderRecovery(recovery) {
+  currentRecovery = recovery || null;
+  for (const id of ['kitchen-recovery', 'menu-recovery']) {
+    const target = $(id); target.replaceChildren();
+    if (!recovery) continue;
+    target.append(el('h2', recovery.summary));
+    if (recovery.reason === 'constraint_conflict') {
+      const ingredients = (recovery.conflicts[0]?.ingredients || []).map(name).join(', ');
+      target.append(el('p', `Remove ${ingredients || 'the conflicting ingredient'} from either “on hand” or “avoid” before searching again.`, 'muted'));
+    } else if (recovery.reason === 'retrieval_miss') {
+      target.append(el('p', 'Your limits do not need to change. Try a broader meal description.', 'muted'));
+    } else if (recovery.reason === 'insufficient_metadata') {
+      target.append(el('p', `${recovery.unknown_time_candidates} relevant candidate(s) have no verified cooking time, so the time promise cannot be made.`, 'muted'));
+    }
+    recovery.actions.forEach(action => target.append(recoveryCard(action)));
+  }
+}
+function renderPlanning(planning) {
+  currentPlanning = planning || null;
+  for (const id of ['kitchen-planning', 'menu-planning']) {
+    const target = $(id); target.replaceChildren();
+    if (!planning) continue;
+    target.append(el('h2', 'Shopping plans within your limit'), el('p', planning.summary, 'muted'));
+    for (const plan of planning.plans) {
+      const item = el('article', undefined, 'planning-card');
+      item.append(el('strong', 'Buy: ' + plan.shopping.map(name).join(', ')),
+        el('p', 'Supports: ' + plan.recipes.map(recipe => recipeTitle(recipe.title)).join(', ')));
+      target.append(item);
+    }
+  }
+}
+function applyRecovery(action) {
+  if (busy) return;
+  if (action.changes.max_minutes) ensureOption($('minutes'), action.changes.max_minutes.to, `${action.changes.max_minutes.to} minutes or less`);
+  if (action.changes.max_missing) ensureOption($('missing'), action.changes.max_missing.to, `Up to ${action.changes.max_missing.to} ingredients`);
+  recommend('');
+}
+
 // Each view has its own URL fragment; browser back/forward preserves the local state.
 const views = ['home', 'kitchen', 'menu'];
 let activeView = 'home';
@@ -229,7 +291,7 @@ function saveSession() {
   if (restoring) return;
   try {
     window.localStorage.setItem(sessionKey, JSON.stringify({version:1, conversation, current,
-      previousNeeds, conditions:formConditions(), draft:$('query').value, activeTab}));
+      previousNeeds, recovery:currentRecovery, planning:currentPlanning, conditions:formConditions(), draft:$('query').value, activeTab}));
     $('history-save-status').hidden = true;
   } catch (_) {
     $('history-save-status').textContent = 'History could not be saved in this browser. Keep this tab open.';
@@ -298,11 +360,14 @@ function restoreSession() {
           (entry.recipes && (!Array.isArray(entry.recipes) || entry.recipes.some(r => !r || typeof r.id !== 'string' || typeof r.title !== 'string'))))) throw Error('Invalid saved conversation');
     conversation = saved.conversation;
     for (const entry of conversation) if (entry.status === 'pending') entry.status = 'failed';
-    current = saved.current; previousNeeds = saved.previousNeeds || null;
+    current = saved.current; previousNeeds = saved.previousNeeds || null; currentRecovery = saved.recovery || null;
+    currentPlanning = saved.planning || null;
     syncConditions(saved.conditions);
     $('query').value = typeof saved.draft === 'string' ? saved.draft : '';
     selectTab(saved.activeTab === 'recipes' ? 'recipes' : 'pantry');
     render(current);
+    renderRecovery(currentRecovery);
+    renderPlanning(currentPlanning);
     if (previousNeeds) {
       $('menu-summary').textContent = conditionSummary(previousNeeds);
       $('kitchen-menu-summary').textContent = conditionSummary(previousNeeds);
@@ -371,11 +436,13 @@ async function recommend(text) {
     current = data.results;
     syncConditions(data.needs);
     userEntry.status = 'done';
-    appendMessage('assistant', current.length ? 'Here are a few recipes to try.' : (data.message || 'No recipes matched. Try changing your preferences.'), {
+    appendMessage('assistant', current.length ? 'Here are a few recipes to try.' : (data.message || 'No recipes matched.'), {
       summary:conditionSummary(data.needs), recipes:current.map(item => ({id:item.recipe.recipe_id,
-        title:item.recipe.title, explanation:item.explanation || ''}))
+        title:item.recipe.title, explanation:item.explanation || ''})), recovery:data.recovery || null
     });
     render(current);
+    renderRecovery(data.recovery);
+    renderPlanning(data.planning);
     $('menu-summary').textContent = conditionSummary(data.needs);
     $('kitchen-menu-summary').textContent = conditionSummary(data.needs);
     $('status').textContent = data.message || `Here are a few ideas.`;
@@ -399,7 +466,7 @@ $('recommend-form').onsubmit = event => { event.preventDefault(); recommend($('q
 $('generate').onclick = () => recommend('');
 $('reset-session').onclick = () => {
   if (busy) return;
-  previousNeeds = null; current = []; ingredients = [];
+  previousNeeds = null; current = []; currentRecovery = null; currentPlanning = null; ingredients = [];
   $('minutes').value = '30'; $('missing').value = '';
   $('vegetarian').checked = false; $('pantry').checked = true;
   $('excluded').value = ''; $('query').value = '';
@@ -409,7 +476,7 @@ $('reset-session').onclick = () => {
   $('menu-summary').textContent = ''; $('kitchen-menu-summary').textContent = ''; $('status').textContent = '';
   selectTab('pantry');
   $('kitchen-status').textContent = 'Ready for a new meal.';
-  $('diagnostics').textContent = 'Run a search to see the details.'; render([]); renderIngredients();
+  $('diagnostics').textContent = 'Run a search to see the details.'; render([]); renderRecovery(null); renderPlanning(null); renderIngredients();
   activeCategory = 'all'; $('ingredient').value = ''; syncCategoryButtons(); loadCatalog();
   renderConversation(); saveSession();
 };

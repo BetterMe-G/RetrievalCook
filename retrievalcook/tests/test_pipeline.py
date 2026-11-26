@@ -36,6 +36,16 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(out['results'][0]['missing'], [])
         self.assertEqual(out['diagnostics']['retrieval'], 'bm25')
 
+    def test_planning_keeps_the_existing_shopping_budget(self):
+        out = self.pipeline.recommend('chicken rice', overrides={
+            'available':['chicken','rice'], 'max_minutes':40, 'max_missing':1,
+        }, mode='bm25')
+        self.assertTrue(out['results'])
+        self.assertEqual(out['planning']['budget'], 1)
+        self.assertEqual(out['planning']['plans'][0]['shopping'], ['broccoli'])
+        self.assertEqual(out['planning']['plans'][0]['recipes'][0]['recipe_id'], 'demo-03')
+        self.assertTrue(out['planning']['plans'][0]['verified'])
+
     def test_unknown_time_is_excluded(self):
         result = self.pipeline.recommend(overrides={'max_minutes': 100})
         self.assertNotIn('demo-08', [r['recipe']['recipe_id'] for r in result['results']])
@@ -45,6 +55,48 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result['results'], [])
         self.assertEqual(result['needs']['max_minutes'], 1)
         self.assertTrue(result['message'])
+        self.assertEqual(result['recovery']['reason'], 'structured_infeasible')
+
+    def test_recovery_action_is_verified_and_does_not_change_needs(self):
+        conditions = {'available':['chicken','rice'], 'max_minutes':20, 'max_missing':1}
+        result = self.pipeline.recommend('chicken rice', overrides=conditions, mode='bm25')
+        self.assertEqual(result['results'], [])
+        self.assertEqual(result['needs']['max_minutes'], 20)
+        self.assertEqual(result['needs']['max_missing'], 1)
+        action = result['recovery']['actions'][0]
+        self.assertEqual(action['recipe']['recipe_id'], 'demo-03')
+        self.assertEqual(action['shopping'], ['broccoli'])
+        self.assertEqual(action['changes']['max_minutes'], {'from':20, 'to':30, 'delta':10})
+        adjusted = dict(conditions)
+        adjusted.update({key:value['to'] for key,value in action['changes'].items()})
+        retried = self.pipeline.recommend('chicken rice', overrides=adjusted, mode='bm25')
+        self.assertIn(action['recipe']['recipe_id'], [item['recipe']['recipe_id'] for item in retried['results']])
+
+    def test_recovery_reports_constraint_conflict(self):
+        result = self.pipeline.recommend('chicken', overrides={
+            'available':['chicken'], 'excluded':['chicken'], 'max_missing':0,
+        })
+        self.assertEqual(result['recovery']['reason'], 'constraint_conflict')
+        self.assertIn('chicken', result['recovery']['conflicts'][0]['ingredients'])
+        self.assertEqual(result['recovery']['actions'], [])
+
+    def test_recovery_distinguishes_retrieval_miss(self):
+        result = self.pipeline.recommend('zzzxqvtoken', mode='bm25')
+        self.assertEqual(result['results'], [])
+        self.assertGreater(result['diagnostics']['eligible'], 0)
+        self.assertEqual(result['recovery']['reason'], 'retrieval_miss')
+
+    def test_recovery_reports_unknown_time_without_promising_adjustment(self):
+        rows = [dict(recipe_id='x', title='Spinach bowl', ingredients=['spinach'], steps=[], minutes=None, tags=['vegetarian'])]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'recipes.json'
+            path.write_text(json.dumps(rows))
+            result = Pipeline(path).recommend('spinach', overrides={
+                'available':['spinach'], 'max_minutes':20, 'max_missing':0,
+            })
+        self.assertEqual(result['recovery']['reason'], 'insufficient_metadata')
+        self.assertEqual(result['recovery']['unknown_time_candidates'], 1)
+        self.assertEqual(result['recovery']['actions'], [])
 
     def test_follow_up_clears_time(self):
         parser = RuleParser()

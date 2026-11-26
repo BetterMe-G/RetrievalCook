@@ -203,6 +203,19 @@ header nav a[aria-current=page] { color: var(--tomato); border-bottom: 1px solid
 .menu-view .recipe:nth-child(3) { animation-delay: .16s; }
 .menu-view .recipe:nth-child(4) { animation-delay: .24s; }
 .empty-menu { padding: 60px 20px; text-align: center; border: 1px dashed var(--line); }
+.recovery-list { max-width: 980px; margin: 24px auto; }
+.recovery-list:empty { display: none; }
+.recovery-list > h2 { margin: 0 0 16px; font-size: clamp(1.35rem, 2.4vw, 1.9rem); }
+.recovery-card { margin: 14px 0; padding: 20px; border: 1px solid var(--line); border-left: 4px solid var(--caramel); border-radius: var(--radius-panel); background: #fbf3e4; }
+.recovery-card h3 { margin: 3px 0 10px; font-size: 1.35rem; }
+.recovery-card p { margin: 7px 0; }
+.recovery-change { font-weight: 600; }
+.recovery-buttons { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-top: 14px; }
+.planning-list { max-width: 980px; margin: 18px auto; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: #f1dfc64f; }
+.planning-list:empty { display: none; }
+.planning-list h2 { margin: 0; font-size: 1.2rem; }
+.planning-card { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.planning-card p { margin: 4px 0 0; }
 button:disabled { cursor: wait; opacity: .65; }
 @media (min-width: 1320px) { .home-view { margin: 0 calc((1320px - 100vw) / 2 - 5vw); } }
 @media (max-width: 900px) {

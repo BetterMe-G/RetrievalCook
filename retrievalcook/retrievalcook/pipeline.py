@@ -2,11 +2,13 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 from .models import Recipe, Needs, Candidate
-from .ingredients import normalize, is_animal_ingredient, ingredient_matches, matching_vocabulary
+from .ingredients import normalize, ingredient_matches, matching_vocabulary
 from .intent import RuleParser, TemplateExplainer
 from .retrieval import Retriever
 from .catalog import IngredientCatalog
 from .conversation import validate_history
+from .constraints import evaluate_recipe
+from .recovery import diagnose_and_recover, plan_within_budget
 
 
 def apply_conditions(needs, overrides):
@@ -89,6 +91,7 @@ class Pipeline:
         query = ' '.join([needs.query, *needs.available])
         # Constraints apply before top-k so valid recipes aren't crowded out.
         eligible = {}
+        evaluations = {}
         rejected = dict(excluded=0, time=0, vegetarian=0, missing=0)
         # Match once per vocabulary term, rather than repeatedly for all recipes.
         vocabulary = self.catalog.counts
@@ -96,17 +99,13 @@ class Pipeline:
         pantry = matching_vocabulary(vocabulary, needs.pantry)
         banned = matching_vocabulary(vocabulary, needs.excluded, excluded=True)
         for i, r in enumerate(self.recipes):
-            ingredients = set(r.ingredients)
-            matched = sorted(ingredients & owned)
-            missing = sorted(ingredients - owned - pantry)
-            checks = {'excluded': not bool(ingredients & banned),
-                      'time': needs.max_minutes is None or (r.minutes is not None and r.minutes <= needs.max_minutes),
-                      'vegetarian': not needs.vegetarian or ('vegetarian' in r.tags and not any(is_animal_ingredient(x) for x in ingredients)),
-                      'missing': needs.max_missing is None or len(missing) <= needs.max_missing}
-            if all(checks.values()):
-                eligible[i] = Candidate(r, 0, matched=matched, missing=missing, checks=checks)
+            evaluation = evaluate_recipe(r, needs, owned, pantry, banned)
+            evaluations[i] = evaluation
+            if evaluation.feasible:
+                eligible[i] = Candidate(r, 0, matched=evaluation.matched, missing=evaluation.missing,
+                                        checks=evaluation.checks)
             else:
-                for key, valid in checks.items():
+                for key, valid in evaluation.checks.items():
                     rejected[key] += not valid
         # Prototype scores the corpus before intersecting eligibility; replace with indexed filters at scale.
         if query.strip():
@@ -132,6 +131,18 @@ class Pipeline:
             item = asdict(c)
             item['explanation'] = explanations.get(c.recipe.recipe_id, '')
             results.append(item)
+        recovery = None
+        if not results:
+            recovery = diagnose_and_recover(
+                self.recipes, evaluations, needs, [index for index, _ in ranks], set(eligible), len(candidates),
+                owned, banned,
+            )
+        planning = plan_within_budget(
+            self.recipes, evaluations, needs, [index for index, _ in ranks], set(eligible)
+        )
+        message = ''
+        if recovery:
+            message = recovery['summary']
         return dict(needs=asdict(needs), results=results,
                     diagnostics=dict(corpus_size=len(self.recipes), eligible=len(eligible), candidates=len(candidates), rejected=rejected,
                                      retrieval='filters-only' if not query.strip() else ('dense' if mode == 'dense' else ('bm25+dense' if mode == 'hybrid' and self.retriever.embedder else 'bm25')),
@@ -139,4 +150,6 @@ class Pipeline:
                                      embedding_model=getattr(self.retriever.embedder,'identity',None),
                                      vector_index=self.retriever.dense_index.directory.name if self.retriever.dense_index else None,
                                      parser=type(self.parser).__name__, reranker=type(self.reranker).__name__, explainer=type(self.explainer).__name__),
-                    message='' if results else 'No recipes match all your preferences. Try adjusting the time limit, ingredients, or shopping allowance.')
+                    recovery=recovery,
+                    planning=planning,
+                    message=message)
